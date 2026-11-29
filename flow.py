@@ -211,6 +211,38 @@ def run_gate(state: dict, step: str) -> list[str]:
                     f"FAIL [evidence]: {f} has NOT MEASURED without a waiver"
                 )
 
+    # Modify-track: enforce minimal change on implement.
+    if step == "implement" and state["mode"] == "modify":
+        fails += minimal_change_gate(state, project_dir)
+
+    return fails
+
+
+def minimal_change_gate(state: dict, project_dir: Path) -> list[str]:
+    """Modify-track check: every source file must be in the approved scope,
+    and every UI file must be in the approved UI-change list."""
+    fails: list[str] = []
+    scope = state["steps"]["implement"].get("scope", [])
+    ui_approved = state["steps"]["implement"].get("ui_changes_approved", [])
+    root = Path(project_dir).resolve()
+    for p in root.rglob("*"):
+        if not p.is_file():
+            continue
+        parts = p.relative_to(root).parts
+        if any(part in IGNORED_DIRS for part in parts):
+            continue
+        if p.suffix.lower() not in SOURCE_EXTENSIONS:
+            continue
+        rel = "/".join(parts)
+        if rel not in scope:
+            fails.append(
+                f"FAIL [minimal-change]: {rel} changed outside approved scope"
+            )
+            continue
+        if "ui" in rel.lower() and rel not in ui_approved:
+            fails.append(
+                f"FAIL [minimal-change]: UI change {rel} not approved"
+            )
     return fails
 
 

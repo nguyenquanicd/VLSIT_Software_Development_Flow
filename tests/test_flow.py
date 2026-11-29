@@ -5,6 +5,7 @@ from flow import (
     init,
     load_state,
     mark_task_done,
+    minimal_change_gate,
     next_step,
     next_task,
     reject,
@@ -91,3 +92,21 @@ def test_report_has_five_sections(state):
     md = generate_gate_report(state, "specify")
     for h in ("## Results", "## Issues", "## Test cases", "## Traceability", "## NFR evidence"):
         assert h in md
+
+
+def test_minimal_change_blocks_out_of_scope(state_modify, tmp_path):
+    state_modify["steps"]["implement"]["scope"] = ["src/app.py"]
+    (tmp_path / "src").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "src" / "app.py").write_text("x=1")
+    (tmp_path / "src" / "unrelated.py").write_text("y=2")
+    fails = minimal_change_gate(state_modify, tmp_path)
+    assert any("unrelated.py" in f for f in fails)
+
+
+def test_minimal_change_blocks_ui_not_approved(state_modify, tmp_path):
+    state_modify["steps"]["implement"]["scope"] = ["src/ui.py"]
+    state_modify["steps"]["implement"]["ui_changes_approved"] = []
+    (tmp_path / "src").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "src" / "ui.py").write_text("u=1")
+    fails = minimal_change_gate(state_modify, tmp_path)
+    assert any("UI" in f for f in fails)
