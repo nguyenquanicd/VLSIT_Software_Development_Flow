@@ -11,6 +11,7 @@ from flow import (
     reject,
     run_gate,
     save_state,
+    verify_deliverables,
 )
 
 
@@ -110,3 +111,22 @@ def test_minimal_change_blocks_ui_not_approved(state_modify, tmp_path):
     (tmp_path / "src" / "ui.py").write_text("u=1")
     fails = minimal_change_gate(state_modify, tmp_path)
     assert any("UI" in f for f in fails)
+
+
+def test_deliverables_requires_user_guide(tmp_path, state):
+    state["deliverables"] = [{"name": "USER_GUIDE.md", "path": "USER_GUIDE.md", "required": True}]
+    fails = verify_deliverables(state, tmp_path)
+    assert any("USER_GUIDE.md" in f for f in fails)
+
+
+def test_deliverables_checks_sections(tmp_path, state):
+    (tmp_path / "USER_GUIDE.md").write_text("# Guide\n## Description\n## Installation\n")
+    state["deliverables"] = [{
+        "name": "USER_GUIDE.md",
+        "path": "USER_GUIDE.md",
+        "required": True,
+        "sections": ["Description", "System requirements + Installation", "Usage",
+                     "Configuration", "FAQ / Troubleshooting", "Uninstall"],
+    }]
+    fails = verify_deliverables(state, tmp_path)
+    assert any("Usage" in f for f in fails)

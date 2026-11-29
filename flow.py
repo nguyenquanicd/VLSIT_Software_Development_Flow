@@ -215,6 +215,10 @@ def run_gate(state: dict, step: str) -> list[str]:
     if step == "implement" and state["mode"] == "modify":
         fails += minimal_change_gate(state, project_dir)
 
+    # Verify: enforce the deliverables contract.
+    if step == "verify":
+        fails += verify_deliverables(state, project_dir)
+
     return fails
 
 
@@ -243,6 +247,30 @@ def minimal_change_gate(state: dict, project_dir: Path) -> list[str]:
             fails.append(
                 f"FAIL [minimal-change]: UI change {rel} not approved"
             )
+    return fails
+
+
+def verify_deliverables(state: dict, project_dir: Path) -> list[str]:
+    """Check every required deliverable exists at its recorded path, with its
+    required sections (used by the Verify gate)."""
+    fails: list[str] = []
+    root = Path(project_dir).resolve()
+    for d in state.get("deliverables", []):
+        if not d.get("required"):
+            continue
+        name = d["name"]
+        path = root / d["path"]
+        if not path.exists():
+            fails.append(
+                f"FAIL [deliverables]: {name} missing at {d['path']}"
+            )
+            continue
+        text = path.read_text(encoding="utf-8")
+        for section in d.get("sections", []):
+            if f"## {section}" not in text:
+                fails.append(
+                    f"FAIL [deliverables]: {name} missing section '{section}'"
+                )
     return fails
 
 
