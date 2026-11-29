@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Copy the nine vlsit-sdf-* skills into a project, or into your user folders, for Claude Code,
+    Copy the four vlsit-sdf-* skills into a project, or into your user folders, for Claude Code,
     Codex, or both.
 
 .DESCRIPTION
     Project install:  <Target>\.claude\skills\  and  <Target>\.agents\skills\
     User install:     $HOME\.claude\skills\     and  $HOME\.agents\skills\
-    Install all nine folders together: the step skills read shared files from vlsit-sdf-flow.
+    Install all four folders together: they follow the flow orchestrated by flow.py.
     An existing skill folder is skipped unless -Force is given (then it is replaced).
 
 .EXAMPLE
@@ -53,4 +53,4 @@ foreach ($pair in $pairs) {
         "NOTICE: folders with the former names exist in ${dst}: $(($former | ForEach-Object { $_.Name }) -join ', '). They are replaced by the vlsit-sdf-* folders; delete them so that each skill appears only once."
     }
 }
-'Done. In Claude Code use /skills, in Codex use /skills (restart Codex if a new skill does not appear), then call /vlsit-sdf-flow or $vlsit-sdf-flow.'
+'Done. In Claude Code use /skills, in Codex use /skills (restart Codex if a new skill does not appear), then start the flow with: python flow.py init --project <dir>'
