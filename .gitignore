@@ -1,0 +1,7 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Superpowers scratch workspace (ledger, briefs)
+.superpowers/
