@@ -11,7 +11,9 @@ Runs on Python 3.12 with the standard library only.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -213,6 +215,58 @@ def run_gate(state: dict, step: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Approval + reports
+# ---------------------------------------------------------------------------
+
+def approve(state: dict, step: str, who: str) -> dict:
+    """Record a human approval. Returns a new state (does not mutate the input)."""
+    new = copy.deepcopy(state)
+    new["steps"][step]["status"] = "approved"
+    new["steps"][step]["approved_by"] = who
+    new["steps"][step]["approved_at"] = datetime.now(timezone.utc).isoformat()
+    return new
+
+
+def reject(state: dict, step: str, reason: str) -> dict:
+    """Record a human rejection; the step awaits the user. Returns a new state."""
+    new = copy.deepcopy(state)
+    new["steps"][step]["status"] = "awaiting_user"
+    new["steps"][step]["reject_reason"] = reason
+    return new
+
+
+def _read_section(sdf: Path, filename: str) -> list[str]:
+    p = sdf / filename
+    if p.exists():
+        return p.read_text(encoding="utf-8").splitlines()
+    return ["- MISSING"]
+
+
+def generate_gate_report(state: dict, step: str) -> str:
+    """Render the machine-generated gate report for a step."""
+    sdf = Path(state["project_dir"]) / "docs" / "sdf"
+    gate = GATES[step]
+    fails = run_gate(state, step)
+
+    lines = [f"# {gate} — {step} gate report", ""]
+    lines.append("## Results")
+    lines += [f"- {f}" for f in fails] if fails else ["- all machine gates passed"]
+    lines.append("")
+    lines.append("## Issues")
+    lines += _read_section(sdf, "issues.md")
+    lines.append("")
+    lines.append("## Test cases")
+    lines += _read_section(sdf, "test-report.md")
+    lines.append("")
+    lines.append("## Traceability")
+    lines += _read_section(sdf, "traceability.md")
+    lines.append("")
+    lines.append("## NFR evidence")
+    lines += _read_section(sdf, "nfr-evidence.md")
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -239,14 +293,33 @@ def _cmd_next(args: argparse.Namespace) -> None:
 
 
 def _cmd_gate(args: argparse.Namespace) -> None:
-    state = load_state(Path(args.project))
+    project_dir = Path(args.project)
+    state = load_state(project_dir)
     fails = run_gate(state, args.step)
-    if not fails:
-        print(f"gate {GATES[args.step]} for '{args.step}': PASS")
-    else:
-        print(f"gate {GATES[args.step]} for '{args.step}': FAIL")
-        for f in fails:
-            print(f)
+    report = generate_gate_report(state, args.step)
+    out = project_dir / "docs" / "sdf" / "gate-reports" / f"{GATES[args.step]}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report, encoding="utf-8")
+    print(f"gate {GATES[args.step]} for '{args.step}': {'FAIL' if fails else 'PASS'}")
+    for f in fails:
+        print(f)
+    print(f"report written to {out}")
+
+
+def _cmd_approve(args: argparse.Namespace) -> None:
+    project_dir = Path(args.project)
+    state = load_state(project_dir)
+    new = approve(state, args.step, args.who)
+    save_state(project_dir, new)
+    print(f"{args.step} approved by {args.who}")
+
+
+def _cmd_reject(args: argparse.Namespace) -> None:
+    project_dir = Path(args.project)
+    state = load_state(project_dir)
+    new = reject(state, args.step, args.reason)
+    save_state(project_dir, new)
+    print(f"{args.step} rejected: {args.reason}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -270,6 +343,18 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--project", required=True)
     sp.add_argument("--step", required=True, choices=STEPS)
     sp.set_defaults(func=_cmd_gate)
+
+    sp = sub.add_parser("approve", help="Human approval of a step")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--step", required=True, choices=STEPS)
+    sp.add_argument("--who", required=True)
+    sp.set_defaults(func=_cmd_approve)
+
+    sp = sub.add_parser("reject", help="Human rejection of a step")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--step", required=True, choices=STEPS)
+    sp.add_argument("--reason", required=True)
+    sp.set_defaults(func=_cmd_reject)
 
     args = parser.parse_args(argv)
     args.func(args)

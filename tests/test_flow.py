@@ -1,10 +1,13 @@
 from flow import (
+    approve,
     detect_mode,
+    generate_gate_report,
     init,
     load_state,
     mark_task_done,
     next_step,
     next_task,
+    reject,
     run_gate,
     save_state,
 )
@@ -71,3 +74,20 @@ def test_gate_draft_todo_marker(tmp_path, state):
     write_output(tmp_path, "spec.md", "# Spec\nTODO(sdf)\n")
     fails = run_gate(state, "specify")
     assert any("TODO" in f for f in fails)
+
+
+def test_approve_records_who_when(state):
+    state2 = approve(state, "specify", "alice")
+    assert state2["steps"]["specify"]["status"] == "approved"
+    assert state2["steps"]["specify"]["approved_by"] == "alice"
+
+
+def test_reject_sets_awaiting(state):
+    state2 = reject(state, "specify", "add acceptance")
+    assert state2["steps"]["specify"]["status"] == "awaiting_user"
+
+
+def test_report_has_five_sections(state):
+    md = generate_gate_report(state, "specify")
+    for h in ("## Results", "## Issues", "## Test cases", "## Traceability", "## NFR evidence"):
+        assert h in md
