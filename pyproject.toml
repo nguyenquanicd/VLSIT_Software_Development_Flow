@@ -1,0 +1,6 @@
+# Tooling configuration only: this repo is not packaged. flow.py and the tools use the
+# Python standard library; pytest is needed to run the tests (pip install pytest).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

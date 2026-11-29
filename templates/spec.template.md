@@ -2,11 +2,11 @@
 
 ## Requirements
 
-TODO(sdf) — one REQ per line, each with GIVEN–WHEN–THEN acceptance criteria.
+TODO(sdf) — one requirement per line with an id (REQ-001, REQ-002, ...), each with GIVEN–WHEN–THEN acceptance criteria.
 
 ## Non-functional (NFR-RES / NFR-SEC / NFR-COST)
 
-TODO(sdf) — at least one resource, one security, and one cost NFR.
+TODO(sdf) — at least one resource (NFR-RES-1), one security (NFR-SEC-1), and one cost (NFR-COST-1) requirement.
 
 ## Constraints
 

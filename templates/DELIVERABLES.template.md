@@ -4,8 +4,8 @@
 
 | # | Deliverable | Location | Required | Contents |
 |---|---|---|---|---|
-| 1 | Source code + tests | `src/`, `tests/` | [x] | builds and tests pass |
-| 2 | USER_GUIDE.md | root | [x] | 6 sections (Description, Install, Usage, Config, FAQ, Uninstall) |
+| 1 | Source code + tests | project source and test folders | [x] | builds and tests pass |
+| 2 | USER_GUIDE.md | root | [x] | 6 sections: Description, System requirements + Installation, Usage, Configuration, FAQ / Troubleshooting, Uninstall |
 | 3 | README.md | root | [x] | overview + quickstart + link to USER_GUIDE |
 | 4 | CHANGELOG.md | root | [ ] | version history |
 | 5 | LICENSE | root | [ ] | license text |
