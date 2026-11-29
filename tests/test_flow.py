@@ -11,6 +11,7 @@ from flow import (
     reject,
     run_gate,
     save_state,
+    set_scope,
     verify_deliverables,
 )
 
@@ -130,3 +131,25 @@ def test_deliverables_checks_sections(tmp_path, state):
     }]
     fails = verify_deliverables(state, tmp_path)
     assert any("Usage" in f for f in fails)
+
+
+def test_init_seeds_mandatory_deliverables(tmp_path):
+    state = init(tmp_path, None)
+    names = [d["name"] for d in state["deliverables"]]
+    assert "USER_GUIDE.md" in names and "README.md" in names
+    ug = next(d for d in state["deliverables"] if d["name"] == "USER_GUIDE.md")
+    assert "Usage" in ug["sections"]
+
+
+def test_set_scope_records(state_modify):
+    state2 = set_scope(state_modify, ["src/app.py"], ["src/ui.py"])
+    assert state2["steps"]["implement"]["scope"] == ["src/app.py"]
+    assert state2["steps"]["implement"]["ui_changes_approved"] == ["src/ui.py"]
+
+
+def test_verify_gate_requires_evidence(state):
+    for s in ("specify", "plan", "implement"):
+        state["steps"][s]["status"] = "approved"
+    fails = run_gate(state, "verify")
+    assert any("traceability.md" in f for f in fails)
+    assert any("issues.md" in f for f in fails)

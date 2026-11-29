@@ -40,3 +40,12 @@ def test_e2e_build_new(tmp_path):
     run_cli("approve", "--step", "specify", "--who", "test", "--project", str(tmp_path))
     out = run_cli("next", "--project", str(tmp_path))
     assert "plan" in out
+
+
+def test_run_task_advances(tmp_path):
+    run_cli("init", "--project", str(tmp_path))
+    out = run_cli("next", "--project", str(tmp_path))
+    assert "research" in out
+    run_cli("run-task", "--step", "specify", "--task", "research", "--project", str(tmp_path))
+    out = run_cli("next", "--project", str(tmp_path))
+    assert "write-spec" in out

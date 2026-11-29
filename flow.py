@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +44,25 @@ MODE_TASKS: dict[str, dict[str, list[str]]] = {
     }
 }
 
+# The mandatory deliverables, checked by the Verify gate for every project.
+# USER_GUIDE.md is the single mandatory user document (spec section 10).
+MANDATORY_DELIVERABLES: list[dict] = [
+    {
+        "name": "USER_GUIDE.md",
+        "path": "USER_GUIDE.md",
+        "required": True,
+        "sections": [
+            "Description",
+            "System requirements + Installation",
+            "Usage",
+            "Configuration",
+            "FAQ / Troubleshooting",
+            "Uninstall",
+        ],
+    },
+    {"name": "README.md", "path": "README.md", "required": True},
+]
+
 SOURCE_EXTENSIONS = {
     ".py", ".js", ".ts", ".tsx", ".jsx", ".rs", ".c", ".cpp", ".cc", ".h",
     ".hpp", ".java", ".go", ".rb", ".php", ".sh", ".cs", ".swift", ".kt",
@@ -72,7 +92,7 @@ def _empty_state(project_dir: Path, mode: str) -> dict:
             }
             for s in STEPS
         },
-        "deliverables": [],
+        "deliverables": copy.deepcopy(MANDATORY_DELIVERABLES),
         "decisions": [],
     }
 
@@ -173,7 +193,7 @@ OUTPUT_FILES: dict[str, list[str]] = {
     "specify": ["spec.md"],
     "plan": ["plan.md", "tasks.md", "verify-plan.md"],
     "implement": ["test-report.md"],
-    "verify": ["gate-report.md"],
+    "verify": ["traceability.md", "issues.md", "verify-result.md"],
 }
 
 
@@ -222,22 +242,42 @@ def run_gate(state: dict, step: str) -> list[str]:
     return fails
 
 
-def minimal_change_gate(state: dict, project_dir: Path) -> list[str]:
-    """Modify-track check: every source file must be in the approved scope,
-    and every UI file must be in the approved UI-change list."""
-    fails: list[str] = []
-    scope = state["steps"]["implement"].get("scope", [])
-    ui_approved = state["steps"]["implement"].get("ui_changes_approved", [])
-    root = Path(project_dir).resolve()
+def _all_source_files(project_dir: Path) -> list[str]:
+    root = project_dir.resolve()
+    out = []
     for p in root.rglob("*"):
         if not p.is_file():
             continue
         parts = p.relative_to(root).parts
         if any(part in IGNORED_DIRS for part in parts):
             continue
-        if p.suffix.lower() not in SOURCE_EXTENSIONS:
-            continue
-        rel = "/".join(parts)
+        if p.suffix.lower() in SOURCE_EXTENSIONS:
+            out.append("/".join(parts))
+    return out
+
+
+def _changed_files(project_dir: Path) -> list[str]:
+    """Files changed vs HEAD (git), or all source files when not a git repo."""
+    root = Path(project_dir).resolve()
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(root), "diff", "--name-only", "HEAD"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if r.returncode == 0:
+            return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    return _all_source_files(root)
+
+
+def minimal_change_gate(state: dict, project_dir: Path) -> list[str]:
+    """Modify-track check: every changed file must be in the approved scope,
+    and every UI file must be in the approved UI-change list."""
+    fails: list[str] = []
+    scope = state["steps"]["implement"].get("scope", [])
+    ui_approved = state["steps"]["implement"].get("ui_changes_approved", [])
+    for rel in _changed_files(project_dir):
         if rel not in scope:
             fails.append(
                 f"FAIL [minimal-change]: {rel} changed outside approved scope"
@@ -248,6 +288,20 @@ def minimal_change_gate(state: dict, project_dir: Path) -> list[str]:
                 f"FAIL [minimal-change]: UI change {rel} not approved"
             )
     return fails
+
+
+def set_scope(state: dict, files: list[str], ui_files: list[str]) -> dict:
+    """Record the approved modify scope and UI changes (human decision at G2)."""
+    new = copy.deepcopy(state)
+    new["steps"]["implement"]["scope"] = list(files)
+    new["steps"]["implement"]["ui_changes_approved"] = list(ui_files)
+    return new
+
+
+def run_task(state: dict, step: str, task: str) -> dict:
+    """Mark a task done (used by the run-task CLI). Mutates and returns state."""
+    mark_task_done(state, step, task)
+    return state
 
 
 def verify_deliverables(state: dict, project_dir: Path) -> list[str]:
@@ -382,6 +436,25 @@ def _cmd_reject(args: argparse.Namespace) -> None:
     print(f"{args.step} rejected: {args.reason}")
 
 
+def _cmd_run_task(args: argparse.Namespace) -> None:
+    project_dir = Path(args.project)
+    state = load_state(project_dir)
+    run_task(state, args.step, args.task)
+    save_state(project_dir, state)
+    nt = next_task(state)
+    print(f"done {args.step}/{args.task}; next: {nt[0]}/{nt[1]}" if nt else f"done {args.step}/{args.task}")
+
+
+def _cmd_scope(args: argparse.Namespace) -> None:
+    project_dir = Path(args.project)
+    state = load_state(project_dir)
+    files = [f for f in (args.files or "").split(",") if f.strip()]
+    ui_files = [f for f in (args.ui_files or "").split(",") if f.strip()]
+    new = set_scope(state, files, ui_files)
+    save_state(project_dir, new)
+    print(f"scope: {files or 'none'}; ui: {ui_files or 'none'}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="flow", description="SDD flow orchestrator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -415,6 +488,18 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--step", required=True, choices=STEPS)
     sp.add_argument("--reason", required=True)
     sp.set_defaults(func=_cmd_reject)
+
+    sp = sub.add_parser("run-task", help="Mark a task done and show the next one")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--step", required=True, choices=STEPS)
+    sp.add_argument("--task", required=True)
+    sp.set_defaults(func=_cmd_run_task)
+
+    sp = sub.add_parser("scope", help="Record the approved modify scope and UI files")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--files", default="")
+    sp.add_argument("--ui-files", default="")
+    sp.set_defaults(func=_cmd_scope)
 
     args = parser.parse_args(argv)
     args.func(args)
