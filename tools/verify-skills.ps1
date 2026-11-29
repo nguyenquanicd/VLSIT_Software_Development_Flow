@@ -16,7 +16,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $root = Split-Path -Parent $PSScriptRoot
 $active = @('vlsit-sdf-specify', 'vlsit-sdf-plan', 'vlsit-sdf-implement', 'vlsit-sdf-verify')
 $legacyCount = 9
-$trees = @('.claude\skills', '.agents\skills')
+$trees = @('.claude\skills', '.agents\skills', '.dsh\skills')
 $fails = New-Object System.Collections.ArrayList
 $checks = 0
 function Pass([string]$m) { $script:checks++; Write-Output "PASS  $m" }
@@ -34,9 +34,9 @@ foreach ($t in $trees) {
     elseif ($extra) { Fail "$t has unexpected skills: $($extra -join ', ')" }
     else { Pass "$t holds the four skills" }
 }
-$syncOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'sync-codex-skills.ps1') -Check
-if ($LASTEXITCODE -eq 0) { Pass '.agents/skills is byte-identical to .claude/skills' }
-else { Fail ".agents/skills is out of sync: $($syncOut -join '; ')" }
+$syncOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'sync-skills.ps1') -Check
+if ($LASTEXITCODE -eq 0) { Pass '.agents/skills and .dsh/skills are byte-identical to .claude/skills' }
+else { Fail "a mirror tree is out of sync: $($syncOut -join '; ')" }
 
 # 2 ---- frontmatter
 foreach ($name in $active) {

@@ -3,11 +3,11 @@
 > **Spec-Driven Development flow with a fixed Python orchestrator, four step skills, and four human gates.**
 > **Quy trình Spec-Driven Development với orchestrator Python cố định, bốn skill theo bước và bốn cổng duyệt.**
 
-Build software with an AI agent (Codex / Claude Code / OpenCode) where **you** decide the
+Build software with an AI agent (Claude Code / Codex / DeepSeek Harness) where **you** decide the
 flow, the flow lives in one fixed Python file the LLM cannot edit, and a human approves every
 step against a machine-generated gate report.
 
-Xây phần mềm cùng agent AI (Codex / Claude Code / OpenCode) trong đó **bạn** quyết định quy
+Xây phần mềm cùng agent AI (Claude Code / Codex / DeepSeek Harness) trong đó **bạn** quyết định quy
 trình, quy trình nằm trong một file Python cố định mà LLM không được sửa, và người duyệt từng
 bước dựa trên gate report do máy sinh ra.
 
@@ -74,6 +74,7 @@ constitution.md    invariant rules + decision taxonomy (D1/D2/D3)
 templates/         prompt/artifact templates (spec, plan, tasks, verify-plan, USER_GUIDE, deliverables)
 .claude/skills/    4 step skills (Claude Code)
 .agents/skills/    the same 4 skills (Codex)
+.dsh/skills/       the same 4 skills (DeepSeek Harness)
 legacy/            the previous nine-skill flow, archived for reference
 tools/             install, sync and verify scripts
 ```

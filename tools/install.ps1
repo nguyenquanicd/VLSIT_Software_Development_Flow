@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
     Copy the four vlsit-sdf-* skills into a project, or into your user folders, for Claude Code,
-    Codex, or both.
+    Codex, or DeepSeek Harness.
 
 .DESCRIPTION
-    Project install:  <Target>\.claude\skills\  and  <Target>\.agents\skills\
-    User install:     $HOME\.claude\skills\     and  $HOME\.agents\skills\
+    Project install:  <Target>\.claude\skills\  <Target>\.agents\skills\  <Target>\.dsh\skills\
+    User install:     $HOME\.claude\skills\      $HOME\.agents\skills\      $HOME\.dsh\skills\
     Install all four folders together: they follow the flow orchestrated by flow.py.
     An existing skill folder is skipped unless -Force is given (then it is replaced).
 
@@ -19,7 +19,7 @@
 [CmdletBinding()]
 param(
     [string]$Target = '',
-    [ValidateSet('claude', 'codex', 'both')][string]$Tool = 'both',
+    [ValidateSet('claude', 'codex', 'dsh', 'all')][string]$Tool = 'all',
     [switch]$User,
     [switch]$Force
 )
@@ -31,12 +31,13 @@ if ($Target -and -not (Test-Path -LiteralPath $Target)) { throw "Target folder n
 
 $base = if ($User) { $HOME } else { (Resolve-Path -LiteralPath $Target).Path }
 $pairs = @()
-if ($Tool -in @('claude', 'both')) { $pairs += , @((Join-Path $root '.claude\skills'), (Join-Path $base '.claude\skills')) }
-if ($Tool -in @('codex', 'both')) { $pairs += , @((Join-Path $root '.agents\skills'), (Join-Path $base '.agents\skills')) }
+if ($Tool -in @('claude', 'all')) { $pairs += , @((Join-Path $root '.claude\skills'), (Join-Path $base '.claude\skills')) }
+if ($Tool -in @('codex', 'all')) { $pairs += , @((Join-Path $root '.agents\skills'), (Join-Path $base '.agents\skills')) }
+if ($Tool -in @('dsh', 'all')) { $pairs += , @((Join-Path $root '.dsh\skills'), (Join-Path $base '.dsh\skills')) }
 
 foreach ($pair in $pairs) {
     $src = $pair[0]; $dst = $pair[1]
-    if (-not (Test-Path -LiteralPath $src)) { throw "Source not found: $src (run tools\sync-codex-skills.ps1 first)" }
+    if (-not (Test-Path -LiteralPath $src)) { throw "Source not found: $src (run tools\sync-skills.ps1 first)" }
     [void](New-Item -ItemType Directory -Path $dst -Force)
     foreach ($skill in (Get-ChildItem -LiteralPath $src -Directory | Where-Object { $_.Name -like 'vlsit-sdf-*' })) {
         $dest = Join-Path $dst $skill.Name
@@ -53,4 +54,4 @@ foreach ($pair in $pairs) {
         "NOTICE: folders with the former names exist in ${dst}: $(($former | ForEach-Object { $_.Name }) -join ', '). They are replaced by the vlsit-sdf-* folders; delete them so that each skill appears only once."
     }
 }
-'Done. In Claude Code use /skills, in Codex use /skills (restart Codex if a new skill does not appear), then start the flow with: python flow.py init --project <dir>'
+'Done. In Claude Code use /skills, in Codex use /skills, in DeepSeek Harness use /skills (restart the agent if a new skill does not appear), then start the flow with: python flow.py init --project <dir>'
