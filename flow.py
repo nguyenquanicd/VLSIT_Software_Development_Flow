@@ -155,6 +155,64 @@ def mark_task_done(state: dict, step: str, task: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Gates
+# ---------------------------------------------------------------------------
+
+GATES: dict[str, str] = {
+    "specify": "G1",
+    "plan": "G2",
+    "implement": "G3",
+    "verify": "G4",
+}
+
+# Primary output files per step (checked by the Draft gate), relative to
+# <project_dir>/docs/sdf/.
+OUTPUT_FILES: dict[str, list[str]] = {
+    "specify": ["spec.md"],
+    "plan": ["plan.md", "tasks.md", "verify-plan.md"],
+    "implement": ["test-report.md"],
+    "verify": ["gate-report.md"],
+}
+
+
+def run_gate(state: dict, step: str) -> list[str]:
+    """Run the machine gates for a step. Returns a list of FAIL lines (empty = pass)."""
+    fails: list[str] = []
+    project_dir = Path(state["project_dir"])
+    sdf = project_dir / "docs" / "sdf"
+
+    # Entry: every earlier step must be approved or skipped.
+    idx = STEPS.index(step)
+    for s in STEPS[:idx]:
+        status = state["steps"][s]["status"]
+        if status not in ("approved", "skipped"):
+            fails.append(
+                f"FAIL [entry]: earlier step '{s}' is {status}, not approved"
+            )
+
+    # Draft: each output file exists and has no TODO(sdf).
+    for f in OUTPUT_FILES.get(step, []):
+        p = sdf / f
+        if not p.exists():
+            fails.append(f"FAIL [draft]: missing {f}")
+            continue
+        text = p.read_text(encoding="utf-8")
+        if "TODO(sdf)" in text:
+            fails.append(f"FAIL [draft]: {f} contains TODO(sdf)")
+
+    # Evidence: NOT MEASURED requires a waiver in the decisions ledger.
+    for f in OUTPUT_FILES.get(step, []):
+        p = sdf / f
+        if p.exists() and "NOT MEASURED" in p.read_text(encoding="utf-8"):
+            if not any(d.get("type") == "waiver" for d in state.get("decisions", [])):
+                fails.append(
+                    f"FAIL [evidence]: {f} has NOT MEASURED without a waiver"
+                )
+
+    return fails
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -180,6 +238,17 @@ def _cmd_next(args: argparse.Namespace) -> None:
         print(f"next: {nt[0]} / {nt[1]}")
 
 
+def _cmd_gate(args: argparse.Namespace) -> None:
+    state = load_state(Path(args.project))
+    fails = run_gate(state, args.step)
+    if not fails:
+        print(f"gate {GATES[args.step]} for '{args.step}': PASS")
+    else:
+        print(f"gate {GATES[args.step]} for '{args.step}': FAIL")
+        for f in fails:
+            print(f)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="flow", description="SDD flow orchestrator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -196,6 +265,11 @@ def main(argv: list[str] | None = None) -> None:
     sp = sub.add_parser("next", help="Show the next step/task")
     sp.add_argument("--project", required=True)
     sp.set_defaults(func=_cmd_next)
+
+    sp = sub.add_parser("gate", help="Run machine gates for a step")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--step", required=True, choices=STEPS)
+    sp.set_defaults(func=_cmd_gate)
 
     args = parser.parse_args(argv)
     args.func(args)
