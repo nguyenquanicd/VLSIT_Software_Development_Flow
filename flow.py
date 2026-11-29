@@ -20,6 +20,27 @@ from pathlib import Path
 
 STEPS: tuple[str, ...] = ("specify", "plan", "implement", "verify")
 
+TASKS: dict[str, list[str]] = {
+    "specify": ["research", "analyze-codebase", "write-spec", "clarify"],
+    "plan": ["design", "breakdown-tasks", "verify-plan"],
+    "implement": ["implement-task", "run-tests", "regression-additive"],
+    "verify": [
+        "trace",
+        "synthesize-issues",
+        "run-verify-plan",
+        "gate-report",
+        "verify-deliverables",
+    ],
+}
+
+# Tasks that only exist in a given mode (key: mode -> step -> tasks).
+MODE_TASKS: dict[str, dict[str, list[str]]] = {
+    "modify": {
+        "specify": ["analyze-codebase"],
+        "implement": ["regression-additive"],
+    }
+}
+
 SOURCE_EXTENSIONS = {
     ".py", ".js", ".ts", ".tsx", ".jsx", ".rs", ".c", ".cpp", ".cc", ".h",
     ".hpp", ".java", ".go", ".rb", ".php", ".sh", ".cs", ".swift", ".kt",
@@ -94,6 +115,46 @@ def save_state(project_dir: Path, state: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Step/task ordering
+# ---------------------------------------------------------------------------
+
+def effective_tasks(state: dict, step: str) -> list[str]:
+    """Tasks for a step in this project's mode (mode-only tasks filtered)."""
+    tasks = list(TASKS[step])
+    if state["mode"] == "build-new":
+        modify_only = MODE_TASKS.get("modify", {}).get(step, [])
+        tasks = [t for t in tasks if t not in modify_only]
+    return tasks
+
+
+def next_step(state: dict) -> str | None:
+    """First step not yet approved or skipped."""
+    for s in STEPS:
+        if state["steps"][s]["status"] not in ("approved", "skipped"):
+            return s
+    return None
+
+
+def next_task(state: dict) -> tuple[str, str] | None:
+    """(step, task) of the next undone task, or None if the flow is done."""
+    step = next_step(state)
+    if step is None:
+        return None
+    done = state["steps"][step]["tasks_done"]
+    for task in effective_tasks(state, step):
+        if task not in done:
+            return (step, task)
+    return None
+
+
+def mark_task_done(state: dict, step: str, task: str) -> dict:
+    """Record a task as done (mutates state in place)."""
+    if task not in state["steps"][step]["tasks_done"]:
+        state["steps"][step]["tasks_done"].append(task)
+    return state
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -110,6 +171,15 @@ def _cmd_status(args: argparse.Namespace) -> None:
         print(f"{s:<10} {state['steps'][s]['status']}")
 
 
+def _cmd_next(args: argparse.Namespace) -> None:
+    state = load_state(Path(args.project))
+    nt = next_task(state)
+    if nt is None:
+        print("no next task")
+    else:
+        print(f"next: {nt[0]} / {nt[1]}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="flow", description="SDD flow orchestrator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -122,6 +192,10 @@ def main(argv: list[str] | None = None) -> None:
     sp = sub.add_parser("status", help="Show step status")
     sp.add_argument("--project", required=True)
     sp.set_defaults(func=_cmd_status)
+
+    sp = sub.add_parser("next", help="Show the next step/task")
+    sp.add_argument("--project", required=True)
+    sp.set_defaults(func=_cmd_next)
 
     args = parser.parse_args(argv)
     args.func(args)
